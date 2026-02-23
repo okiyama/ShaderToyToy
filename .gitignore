@@ -1,0 +1,13 @@
+.env
+.venv/
+output/
+curated/
+commercial_large/
+training/approved/
+training/batches/
+training/data/
+models/
+eval/
+__pycache__/
+*.pyc
+*.gguf

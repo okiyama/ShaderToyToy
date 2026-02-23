@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shader Training Data Review</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    background: #111;
+    color: #eee;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    padding: 20px;
+}
+h1 {
+    text-align: center;
+    margin-bottom: 10px;
+    font-size: 1.4em;
+    color: #aaa;
+}
+.controls {
+    text-align: center;
+    margin-bottom: 20px;
+}
+.controls button {
+    background: #2a6;
+    color: white;
+    border: none;
+    padding: 10px 24px;
+    border-radius: 6px;
+    font-size: 1em;
+    cursor: pointer;
+    margin: 0 8px;
+}
+.controls button:hover { background: #3b7; }
+.controls button.secondary {
+    background: #555;
+}
+.controls button.secondary:hover { background: #666; }
+.controls .status {
+    display: inline-block;
+    margin-left: 16px;
+    color: #888;
+}
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 16px;
+}
+.card {
+    background: #1a1a1a;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 2px solid #333;
+    transition: border-color 0.2s;
+}
+.card.approved { border-color: #2a6; }
+.card.rejected { border-color: #a33; }
+.card canvas {
+    width: 100%;
+    aspect-ratio: 16/9;
+    display: block;
+    background: #000;
+}
+.card-info {
+    padding: 10px 12px 6px;
+}
+.card-info .prompt {
+    font-size: 0.85em;
+    color: #ccc;
+    margin-bottom: 4px;
+    line-height: 1.3;
+}
+.card-info .category {
+    font-size: 0.72em;
+    color: #666;
+    margin-bottom: 4px;
+}
+.card-info .error {
+    font-size: 0.8em;
+    color: #c44;
+    margin-bottom: 8px;
+}
+.card-rating {
+    padding: 0 12px 6px;
+}
+.rating-row {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 4px;
+}
+.rating-row .rating-label {
+    font-size: 0.7em;
+    color: #777;
+    width: 62px;
+    flex-shrink: 0;
+}
+.rating-row button {
+    padding: 3px 8px;
+    border: 1px solid #444;
+    border-radius: 4px;
+    background: #222;
+    color: #999;
+    font-size: 0.72em;
+    cursor: pointer;
+    transition: all 0.15s;
+}
+.rating-row button:hover { border-color: #888; color: #ddd; }
+.rating-row button.active-1 { background: #4a1a1a; border-color: #a33; color: #d66; font-weight: bold; }
+.rating-row button.active-2 { background: #4a2a1a; border-color: #a63; color: #d96; font-weight: bold; }
+.rating-row button.active-3 { background: #3a3a1a; border-color: #886; color: #cc6; font-weight: bold; }
+.rating-row button.active-4 { background: #2a4a1a; border-color: #6a3; color: #9d6; font-weight: bold; }
+.rating-row button.active-5 { background: #1a5a2a; border-color: #2a6; color: #6d6; font-weight: bold; }
+.card-notes {
+    padding: 0 12px 6px;
+}
+.card-notes textarea {
+    width: 100%;
+    background: #222;
+    border: 1px solid #333;
+    border-radius: 4px;
+    color: #ccc;
+    font-size: 0.78em;
+    font-family: inherit;
+    padding: 6px 8px;
+    resize: vertical;
+    min-height: 32px;
+    max-height: 120px;
+    outline: none;
+}
+.card-notes textarea:focus { border-color: #666; }
+.card-notes textarea::placeholder { color: #555; }
+.card-buttons {
+    display: flex;
+    gap: 8px;
+    padding: 0 12px 10px;
+}
+.card-buttons button {
+    flex: 1;
+    padding: 6px;
+    border: none;
+    border-radius: 4px;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: background 0.15s;
+}
+.btn-approve { background: #1a4a2a; color: #6d6; }
+.btn-approve:hover { background: #2a6; color: #fff; }
+.btn-approve.active { background: #2a6; color: #fff; font-weight: bold; }
+.btn-reject { background: #4a1a1a; color: #d66; }
+.btn-reject:hover { background: #a33; color: #fff; }
+.btn-reject.active { background: #a33; color: #fff; font-weight: bold; }
+.toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #2a6;
+    color: white;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-size: 0.95em;
+    opacity: 0;
+    transition: opacity 0.3s;
+    z-index: 100;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<h1>Shader Training Data Review</h1>
+<div class="controls">
+    <button onclick="approveAll()">Approve All</button>
+    <button onclick="rejectAll()" class="secondary">Reject All</button>
+    <button onclick="saveDecisions()">Save Decisions</button>
+    <span class="status" id="statusText"></span>
+</div>
+<div style="max-width:800px;margin:0 auto 16px;padding:0 12px">
+    <textarea id="batchNotes" placeholder="General notes for the next batch — what style to lean into, what to avoid, overall impressions..."
+        style="width:100%;background:#1a1a1a;border:1px solid #333;border-radius:6px;color:#ccc;font-size:0.85em;
+        font-family:inherit;padding:10px 12px;resize:vertical;min-height:48px;max-height:160px;outline:none"
+    ></textarea>
+</div>
+<div class="grid" id="grid"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+let BATCH_DATA = [];
+let BATCH_ID = 'unknown';
+let BATCH_DIR = '';
+/* BATCH_DATA_PLACEHOLDER */
+
+const decisions = {};     // idx -> 'approved' | 'rejected'
+const accuracy = {};      // idx -> 1-5 (how well it matches the prompt)
+const vibes = {};         // idx -> 1-5 (how much you subjectively like it)
+const notes = {};         // idx -> string
+const glContexts = [];
+const startTime = performance.now() / 1000;
+
+const VERT_SRC = `#version 300 es
+in vec4 a_position;
+void main() { gl_Position = a_position; }`;
+
+function wrapShader(code) {
+    return `#version 300 es
+precision highp float;
+uniform vec3 iResolution;
+uniform float iTime;
+uniform float iTimeDelta;
+uniform int iFrame;
+uniform vec4 iMouse;
+uniform vec4 iDate;
+out vec4 fragColor_out;
+
+${code}
+
+void main() {
+    mainImage(fragColor_out, gl_FragCoord.xy);
+}`;
+}
+
+function compileShader(gl, type, src) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        const err = gl.getShaderInfoLog(shader);
+        gl.deleteShader(shader);
+        throw new Error(err);
+    }
+    return shader;
+}
+
+function createProgram(gl, vertSrc, fragSrc) {
+    const vert = compileShader(gl, gl.VERTEX_SHADER, vertSrc);
+    const frag = compileShader(gl, gl.FRAGMENT_SHADER, fragSrc);
+    const prog = gl.createProgram();
+    gl.attachShader(prog, vert);
+    gl.attachShader(prog, frag);
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        const err = gl.getProgramInfoLog(prog);
+        gl.deleteProgram(prog);
+        throw new Error(err);
+    }
+    return prog;
+}
+
+function setupQuad(gl) {
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1
+    ]), gl.STATIC_DRAW);
+    return buf;
+}
+
+function initCard(shader, idx) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.id = `card-${shader.index}`;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 640;
+    canvas.height = 360;
+
+    const info = document.createElement('div');
+    info.className = 'card-info';
+    info.innerHTML = `
+        <div class="prompt">${shader.index + 1}. ${escapeHtml(shader.prompt)}</div>
+        <div class="category">${escapeHtml(shader.category)}</div>
+    `;
+
+    // Rating rows: accuracy + vibes
+    const ratingDiv = document.createElement('div');
+    ratingDiv.className = 'card-rating';
+    ratingDiv.innerHTML = `
+        <div class="rating-row" data-axis="accuracy">
+            <span class="rating-label">Accuracy</span>
+            ${[1,2,3,4,5].map(v =>
+                `<button onclick="setScore(${shader.index}, 'accuracy', ${v})" data-val="${v}">${v}</button>`
+            ).join('')}
+        </div>
+        <div class="rating-row" data-axis="vibes">
+            <span class="rating-label">Vibes</span>
+            ${[1,2,3,4,5].map(v =>
+                `<button onclick="setScore(${shader.index}, 'vibes', ${v})" data-val="${v}">${v}</button>`
+            ).join('')}
+        </div>
+    `;
+
+    // Notes textarea
+    const notesDiv = document.createElement('div');
+    notesDiv.className = 'card-notes';
+    notesDiv.innerHTML = `
+        <textarea id="notes-${shader.index}" placeholder="Notes: what's same-y, what works, what to change..."
+            oninput="notes[${shader.index}] = this.value"></textarea>
+    `;
+
+    const buttons = document.createElement('div');
+    buttons.className = 'card-buttons';
+    buttons.innerHTML = `
+        <button class="btn-approve" onclick="approve(${shader.index})">Approve</button>
+        <button class="btn-reject" onclick="reject(${shader.index})">Reject</button>
+    `;
+
+    card.appendChild(canvas);
+    card.appendChild(info);
+    card.appendChild(ratingDiv);
+    card.appendChild(notesDiv);
+    card.appendChild(buttons);
+
+    const gl = canvas.getContext('webgl2');
+    if (!gl) {
+        info.innerHTML += '<div class="error">WebGL2 not available</div>';
+        return card;
+    }
+
+    try {
+        const fragSrc = wrapShader(shader.code);
+        const prog = createProgram(gl, VERT_SRC, fragSrc);
+        const quad = setupQuad(gl);
+
+        const posLoc = gl.getAttribLocation(prog, 'a_position');
+        gl.enableVertexAttribArray(posLoc);
+        gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+        glContexts.push({
+            gl, prog, canvas,
+            uniforms: {
+                iResolution: gl.getUniformLocation(prog, 'iResolution'),
+                iTime: gl.getUniformLocation(prog, 'iTime'),
+                iTimeDelta: gl.getUniformLocation(prog, 'iTimeDelta'),
+                iFrame: gl.getUniformLocation(prog, 'iFrame'),
+                iMouse: gl.getUniformLocation(prog, 'iMouse'),
+                iDate: gl.getUniformLocation(prog, 'iDate'),
+            }
+        });
+    } catch (e) {
+        info.innerHTML += `<div class="error">Compile error: ${escapeHtml(e.message.slice(0, 200))}</div>`;
+    }
+
+    return card;
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+
+function setScore(idx, axis, val) {
+    if (axis === 'accuracy') accuracy[idx] = val;
+    else vibes[idx] = val;
+
+    // Auto-set approve/reject: approve if either score >= 3
+    const a = accuracy[idx] || 0;
+    const v = vibes[idx] || 0;
+    if (a > 0 || v > 0) {
+        decisions[idx] = (a >= 3 || v >= 3) ? 'approved' : 'rejected';
+    }
+
+    updateCardState(idx);
+    updateStatus();
+}
+
+function approve(idx) {
+    decisions[idx] = 'approved';
+    updateCardState(idx);
+    updateStatus();
+}
+
+function reject(idx) {
+    decisions[idx] = 'rejected';
+    updateCardState(idx);
+    updateStatus();
+}
+
+function approveAll() {
+    BATCH_DATA.forEach(s => { decisions[s.index] = 'approved'; updateCardState(s.index); });
+    updateStatus();
+}
+
+function rejectAll() {
+    BATCH_DATA.forEach(s => { decisions[s.index] = 'rejected'; updateCardState(s.index); });
+    updateStatus();
+}
+
+function updateCardState(idx) {
+    const card = document.getElementById(`card-${idx}`);
+    if (!card) return;
+    card.className = 'card ' + (decisions[idx] || '');
+
+    const approveBtn = card.querySelector('.btn-approve');
+    const rejectBtn = card.querySelector('.btn-reject');
+    if (approveBtn) approveBtn.className = 'btn-approve' + (decisions[idx] === 'approved' ? ' active' : '');
+    if (rejectBtn) rejectBtn.className = 'btn-reject' + (decisions[idx] === 'rejected' ? ' active' : '');
+
+    // Update accuracy buttons
+    card.querySelectorAll('.rating-row[data-axis="accuracy"] button').forEach(btn => {
+        const v = parseInt(btn.dataset.val);
+        btn.className = (accuracy[idx] === v) ? `active-${v}` : '';
+    });
+    // Update vibes buttons
+    card.querySelectorAll('.rating-row[data-axis="vibes"] button').forEach(btn => {
+        const v = parseInt(btn.dataset.val);
+        btn.className = (vibes[idx] === v) ? `active-${v}` : '';
+    });
+}
+
+function updateStatus() {
+    const approved = Object.values(decisions).filter(d => d === 'approved').length;
+    const rejected = Object.values(decisions).filter(d => d === 'rejected').length;
+    const pending = BATCH_DATA.length - approved - rejected;
+    const rated = Object.keys(accuracy).length + Object.keys(vibes).length;
+
+    let parts = [`${approved} approved, ${rejected} rejected`];
+    if (pending > 0) parts.push(`${pending} pending`);
+
+    const avgAcc = Object.values(accuracy);
+    const avgVib = Object.values(vibes);
+    if (avgAcc.length) parts.push(`acc: ${(avgAcc.reduce((a,b)=>a+b,0)/avgAcc.length).toFixed(1)}`);
+    if (avgVib.length) parts.push(`vibes: ${(avgVib.reduce((a,b)=>a+b,0)/avgVib.length).toFixed(1)}`);
+
+    document.getElementById('statusText').textContent = parts.join(' | ');
+}
+
+function saveDecisions() {
+    const batchNotes = document.getElementById('batchNotes').value.trim();
+
+    const data = {
+        batch_notes: batchNotes,
+        decisions: BATCH_DATA.map(s => ({
+            index: s.index,
+            prompt: s.prompt,
+            status: decisions[s.index] || 'pending',
+            accuracy: accuracy[s.index] || null,
+            vibes: vibes[s.index] || null,
+            notes: notes[s.index] || '',
+        })),
+    };
+
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'decisions.json';
+    a.click();
+    URL.revokeObjectURL(url);
+
+    showToast('Decisions saved! Move decisions.json to the batch folder and run --collect');
+}
+
+function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 4000);
+}
+
+// Render loop
+let frame = 0;
+let lastTime = 0;
+
+function render(now) {
+    const t = now / 1000;
+    const dt = t - lastTime;
+    lastTime = t;
+    frame++;
+
+    const d = new Date();
+
+    for (const ctx of glContexts) {
+        const { gl, prog, canvas, uniforms } = ctx;
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.useProgram(prog);
+
+        if (uniforms.iResolution) gl.uniform3f(uniforms.iResolution, canvas.width, canvas.height, 1);
+        if (uniforms.iTime) gl.uniform1f(uniforms.iTime, t - startTime);
+        if (uniforms.iTimeDelta) gl.uniform1f(uniforms.iTimeDelta, dt);
+        if (uniforms.iFrame) gl.uniform1i(uniforms.iFrame, frame);
+        if (uniforms.iMouse) gl.uniform4f(uniforms.iMouse, 0, 0, 0, 0);
+        if (uniforms.iDate) gl.uniform4f(uniforms.iDate, d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+    }
+
+    requestAnimationFrame(render);
+}
+
+// Initialize
+const grid = document.getElementById('grid');
+BATCH_DATA.forEach((shader, i) => {
+    grid.appendChild(initCard(shader, i));
+});
+updateStatus();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
